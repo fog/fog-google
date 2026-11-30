@@ -74,14 +74,71 @@ module Fog
 
       def initialize_auth(options)
         if options[:google_json_key_location] || options[:google_json_key_string]
-          process_key_auth(options)
+          configure_auth_connection(process_key_auth(options), options)
         elsif options[:google_auth]
           options[:google_auth]
         elsif options[:google_application_default]
-          process_application_default_auth(options)
+          configure_auth_connection(process_application_default_auth(options), options)
         else
-          process_fallback_auth(options)
+          configure_auth_connection(process_fallback_auth(options), options)
         end
+      end
+
+      ##
+      # Returns the HTTP timeouts to use, in seconds.
+      #
+      # The :open_timeout_sec, :read_timeout_sec and :send_timeout_sec
+      # options take precedence. Otherwise, the Excon-style :connect_timeout,
+      # :read_timeout and :write_timeout keys in :connection_options are used,
+      # so the same settings work across fog providers.
+      #
+      # @param [Hash] options client options hash
+      # @return [Hash] any of :open_timeout_sec, :read_timeout_sec, :send_timeout_sec
+      def timeout_options(options)
+        connection_options = options[:connection_options] || {}
+
+        {
+          :open_timeout_sec => options[:open_timeout_sec] || connection_options[:connect_timeout],
+          :read_timeout_sec => options[:read_timeout_sec] || connection_options[:read_timeout],
+          :send_timeout_sec => options[:send_timeout_sec] || connection_options[:write_timeout]
+        }.compact
+      end
+
+      ##
+      # Applies the HTTP timeouts to an API service client
+      #
+      # @param [Google::Apis::Core::BaseService] service API service client instance
+      # @param [Hash] options client options hash
+      # @return [void]
+      def apply_timeout_options(service, options)
+        timeout_options(options).each do |option, value|
+          service.client_options[option] = value
+        end
+      end
+
+      ##
+      # Applies the HTTP timeouts to OAuth2 token requests made by credentials
+      # that fog created. Otherwise, token requests use the default Faraday
+      # connection, which ignores these timeouts. Credentials passed in with
+      # :google_auth are left as is.
+      #
+      # @param [Google::Auth::Credentials, Signet::OAuth2::Client] auth credentials
+      # @param [Hash] options client options hash
+      # @return the credentials
+      def configure_auth_connection(auth, options)
+        timeouts = timeout_options(options)
+        return auth if timeouts.empty? || !auth.respond_to?(:configure_connection)
+
+        request_options = {
+          :open_timeout => timeouts[:open_timeout_sec],
+          :read_timeout => timeouts[:read_timeout_sec],
+          :write_timeout => timeouts[:send_timeout_sec]
+        }.compact
+
+        auth.configure_connection(
+          :connection_builder => -> { ::Faraday.new(:request => request_options) }
+        )
+        auth
       end
 
       ##

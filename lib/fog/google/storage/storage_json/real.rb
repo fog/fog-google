@@ -24,10 +24,7 @@ module Fog
 
           @storage_json = ::Google::Apis::StorageV1::StorageService.new
           apply_client_options(@storage_json, options)
-
-          @storage_json.client_options.open_timeout_sec = options[:open_timeout_sec] if options[:open_timeout_sec]
-          @storage_json.client_options.read_timeout_sec = options[:read_timeout_sec] if options[:read_timeout_sec]
-          @storage_json.client_options.send_timeout_sec = options[:send_timeout_sec] if options[:send_timeout_sec]
+          apply_timeout_options(@storage_json, options)
         end
 
         def bucket_base_url
@@ -157,6 +154,7 @@ DATA
 
           @iam_service = ::Google::Apis::IamcredentialsV1::IAMCredentialsService.new
           apply_client_options(@iam_service, @options)
+          apply_timeout_options(@iam_service, @options)
           iam_options = @options.merge(google_api_scope_url: GOOGLE_STORAGE_JSON_IAM_API_SCOPE_URLS.join(" "))
           @iam_service.authorization = initialize_auth(iam_options)
           @iam_service

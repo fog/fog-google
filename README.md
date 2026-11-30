@@ -155,6 +155,21 @@ development:
     google_cloud_storage_bucket_name: your-bucket-name
 ```
 
+#### Timeouts
+
+By default, storage requests use the HTTP client's timeouts (60 seconds to connect, for example). To fail faster, set timeouts in seconds with `connection_options`, which uses the same keys as other fog providers:
+
+```
+Fog::Storage.new(
+  provider: 'Google',
+  google_project: 'my-project',
+  google_json_key_location: '/path/to/key.json',
+  connection_options: { connect_timeout: 10, read_timeout: 30, write_timeout: 60 }
+)
+```
+
+`open_timeout_sec`, `read_timeout_sec` and `send_timeout_sec` also work and take precedence. The timeouts also apply to OAuth2 token requests for credentials that fog creates. They don't apply to credentials passed in with `google_auth`, or to tokens from the GCE metadata server.
+
 #### SSH-ing into instances
 
 If you want to be able to bootstrap SSH-able instances, (using `servers.bootstrap`,) be sure you have a key in `~/.ssh/id_rsa` and `~/.ssh/id_rsa.pub`
