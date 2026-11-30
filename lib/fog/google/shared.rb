@@ -120,7 +120,8 @@ module Fog
       # Applies the HTTP timeouts to OAuth2 token requests made by credentials
       # that fog created. Otherwise, token requests use the default Faraday
       # connection, which ignores these timeouts. Credentials passed in with
-      # :google_auth are left as is.
+      # :google_auth are left as is. External account credentials don't
+      # support configure_connection, so they keep googleauth's connection.
       #
       # @param [Google::Auth::Credentials, Signet::OAuth2::Client] auth credentials
       # @param [Hash] options client options hash
