@@ -4,6 +4,23 @@ The format is loosely based on [Keep a Changelog](http://keepachangelog.com/en/1
 
 This project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## 1.30.0
+
+### User-facing
+
+- #663 Apply `connection_options` timeouts (`connect_timeout`, `read_timeout`, `write_timeout`) to storage and IAM requests, and to OAuth2 token requests for credentials fog creates
+
+### Fixed
+
+- #660 Keep options given to `StorageJSON::Files#all` for subsequent pages
+- #661 Raise an exception if errors occur during server creation
+
+### Development changes
+
+- #662 Update pry requirement to 0.16.1
+- #659 Bump actions/checkout from 6 to 7
+- Fix RuboCop offenses in lib, gemspec, examples and tests
+
 ## 1.29.4
 
 - #657 Fix handling of universe domains with service key
