@@ -168,7 +168,11 @@ Fog::Storage.new(
 )
 ```
 
-`open_timeout_sec`, `read_timeout_sec` and `send_timeout_sec` also work and take precedence. The timeouts also apply to OAuth2 token requests for credentials that fog creates. They don't apply to credentials passed in with `google_auth`, to tokens from the GCE metadata server, or to external account credentials (Workload Identity Federation). googleauth only accepts a connection for external account credentials when it builds them, and application default credentials don't pass one through.
+`open_timeout_sec`, `read_timeout_sec` and `send_timeout_sec` also work and take precedence. The timeouts also apply to OAuth2 token requests for credentials that fog creates. They don't apply to:
+
+- Credentials passed in with `google_auth`.
+- Tokens from the GCE metadata server.
+- External account credentials (Workload Identity Federation) and impersonated service account credentials from application default credentials. googleauth builds these without the connection fog configures and has no public way to set it afterwards.
 
 #### SSH-ing into instances
 
