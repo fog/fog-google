@@ -27,6 +27,23 @@ module Fog
 
         # attribute :body
 
+        # Attributes that a download response does not describe. A file from
+        # Files#get loads them with one metadata request when first read.
+        RESOURCE_ATTRIBUTES = %i(
+          acl cache_control content_disposition content_encoding time_created
+          last_modified metadata self_link media_link owner
+        ).freeze
+
+        RESOURCE_ATTRIBUTES.each do |name|
+          define_method(name) do
+            load_resource
+            attributes[name]
+          end
+        end
+
+        # Set by Files#get when it skipped the metadata request
+        attr_writer :resource_pending
+
         # https://cloud.google.com/storage/docs/access-control/lists#predefined-acls
         VALID_PREDEFINED_ACLS = [
           "authenticatedRead",
@@ -52,8 +69,7 @@ module Fog
         def body
           return attributes[:body] if attributes.key?(:body)
 
-          # Only the content is kept, so the metadata request is skipped
-          file = collection.get(identity, :fetch_metadata => false)
+          file = collection.get(identity)
 
           attributes[:body] =
             if file
@@ -113,6 +129,9 @@ module Fog
         def save
           requires :body, :directory, :key
 
+          # Keeps the stored metadata and cache control of a file from Files#get
+          load_resource
+
           options = Hash[
             FILE_INSERTABLE_FIELDS.map { |k| [k, attributes[k]] }
                                   .reject { |pair| pair[1].nil? }
@@ -135,6 +154,21 @@ module Fog
         private
 
         attr_writer :directory
+
+        # Sends at most one request, for the generation that was downloaded.
+        # Attributes that are already set are kept.
+        def load_resource
+          return unless @resource_pending
+
+          @resource_pending = false
+          resource = service.get_object_metadata(directory.key, key, :generation => generation).to_h
+          resource.each do |name, value|
+            attribute = self.class.aliases[name] || name
+            merge_attributes(name => value) unless attributes.key?(attribute)
+          end
+        rescue ::Google::Apis::ClientError => e
+          raise e unless e.status_code == 404
+        end
       end
     end
   end
