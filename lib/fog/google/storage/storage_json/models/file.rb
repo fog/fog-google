@@ -27,6 +27,38 @@ module Fog
 
         # attribute :body
 
+        # Attributes that a download response does not describe. A file from
+        # Files#get loads them with one metadata request when first read.
+        RESOURCE_ATTRIBUTES = %i(
+          acl cache_control content_disposition content_encoding time_created
+          last_modified metadata self_link media_link owner
+        ).freeze
+
+        RESOURCE_ATTRIBUTES.each do |name|
+          define_method(name) do
+            load_resource
+            attributes[name]
+          end
+        end
+
+        # Called by Files#get when it skipped the metadata request. Remembers
+        # the object that was downloaded, so the rest is loaded from it even
+        # if the key changes later. The request takes the options given to
+        # get, such as :projection.
+        def defer_resource(options = {})
+          options = options.reject { |name, _| name == :fetch_metadata }
+          @resource_request = [directory.key, key, options.merge(:generation => generation)]
+        end
+
+        # Shows what is loaded, without sending the metadata request
+        def inspect
+          request = @resource_request
+          @resource_request = nil
+          super
+        ensure
+          @resource_request = request
+        end
+
         # https://cloud.google.com/storage/docs/access-control/lists#predefined-acls
         VALID_PREDEFINED_ACLS = [
           "authenticatedRead",
@@ -52,8 +84,7 @@ module Fog
         def body
           return attributes[:body] if attributes.key?(:body)
 
-          # Only the content is kept, so the metadata request is skipped
-          file = collection.get(identity, :fetch_metadata => false)
+          file = collection.get(identity)
 
           attributes[:body] =
             if file
@@ -113,6 +144,15 @@ module Fog
         def save
           requires :body, :directory, :key
 
+          # Keeps the stored metadata and cache control of a file from Files#get
+          load_resource
+          if @resource_gone
+            raise Fog::Errors::NotFound.new(
+              "#{key} was replaced or deleted after it was read, so its stored " \
+              "attributes can't be kept. Read it again before saving."
+            )
+          end
+
           options = Hash[
             FILE_INSERTABLE_FIELDS.map { |k| [k, attributes[k]] }
                                   .reject { |pair| pair[1].nil? }
@@ -135,6 +175,27 @@ module Fog
         private
 
         attr_writer :directory
+
+        # Loads the attributes once, from the object and generation that were
+        # downloaded. Attributes that are already set are kept. A request that
+        # fails is sent again on the next read, unless that generation is gone.
+        def load_resource
+          return unless @resource_request
+
+          bucket_name, object_name, options = @resource_request
+          resource = service.get_object_metadata(bucket_name, object_name, options).to_h
+          @resource_request = nil
+
+          resource.each do |name, value|
+            attribute = self.class.aliases[name] || name
+            merge_attributes(name => value) unless attributes.key?(attribute)
+          end
+        rescue ::Google::Apis::ClientError => e
+          raise e unless e.status_code == 404
+
+          @resource_request = nil
+          @resource_gone = true
+        end
       end
     end
   end

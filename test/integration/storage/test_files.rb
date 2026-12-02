@@ -51,6 +51,37 @@ class TestStorageRequests < StorageShared
     assert_equal(content.body, temp_file_content)
   end
 
+  def test_files_get_loads_metadata_on_demand
+    file_name = new_object_name
+    directory = @client.directories.get(some_bucket_name)
+    directory.files.create(:key => file_name, :body => temp_file_content,
+                           :cache_control => "private, max-age=60",
+                           :metadata => { "color" => "blue" })
+
+    file = directory.files.get(file_name)
+
+    assert_equal(temp_file_content, file.body)
+    assert_equal("private, max-age=60", file.cache_control)
+    assert_equal({ :color => "blue" }, file.metadata)
+    refute_nil(file.self_link)
+  end
+
+  def test_files_get_then_save_keeps_metadata
+    file_name = new_object_name
+    directory = @client.directories.get(some_bucket_name)
+    directory.files.create(:key => file_name, :body => temp_file_content,
+                           :cache_control => "private, max-age=60",
+                           :metadata => { "color" => "blue" })
+
+    file = directory.files.get(file_name)
+    file.body = "A new body"
+    file.save
+
+    saved = directory.files.head(file_name)
+    assert_equal("private, max-age=60", saved.cache_control)
+    assert_equal({ :color => "blue" }, saved.metadata)
+  end
+
   def test_files_set_body_string
     file_name = new_object_name
     directory = @client.directories.get(some_bucket_name)
