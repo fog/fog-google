@@ -52,7 +52,8 @@ module Fog
         def body
           return attributes[:body] if attributes.key?(:body)
 
-          file = collection.get(identity)
+          # Only the content is kept, so the metadata request is skipped
+          file = collection.get(identity, :fetch_metadata => false)
 
           attributes[:body] =
             if file
