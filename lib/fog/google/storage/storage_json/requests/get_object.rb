@@ -22,7 +22,8 @@ module Fog
         # @param projection [Fixnum]
         #   Set of properties to return
         # @param fetch_metadata [Boolean]
-        #   Set to false to skip the metadata request and send only the download.
+        #   Set to false to skip the metadata request and send only the download,
+        #   as Files#get does.
         #   The result then holds only what the download response describes:
         #   see DOWNLOAD_HEADER_ATTRIBUTES, plus the hashes. Custom metadata,
         #   cache control and links are not part of it.
