@@ -38,10 +38,14 @@ module Fog
           self
         end
 
+        # Sends only the download. The attributes that its response does not
+        # describe are loaded when first read: see File::RESOURCE_ATTRIBUTES.
+        # Pass :fetch_metadata => true to load them up front instead.
         def get(key, options = {}, &block)
           requires :directory
+          options = { :fetch_metadata => false }.merge(options)
           data = service.get_object(directory.key, key, **options, &block).to_h
-          new(data)
+          new(data).tap { |file| file.resource_pending = !options[:fetch_metadata] }
         rescue ::Google::Apis::ClientError => e
           raise e unless e.status_code == 404
 

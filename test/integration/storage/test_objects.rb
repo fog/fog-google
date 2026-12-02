@@ -76,6 +76,18 @@ class TestStorageRequests < StorageShared
     assert_equal(temp_file_content, object[:body])
   end
 
+  def test_get_object_without_metadata
+    object = @client.get_object(some_bucket_name, some_object_name, fetch_metadata: false)
+    metadata = @client.get_object_metadata(some_bucket_name, some_object_name)
+
+    assert_equal(temp_file_content, object[:body])
+    assert_equal(some_object_name, object[:name])
+    assert_equal(metadata.content_type, object[:content_type])
+    assert_equal(metadata.size, object[:size])
+    assert_equal(metadata.md5_hash, object[:md5_hash])
+    assert_equal(metadata.generation, object[:generation])
+  end
+
   def test_delete_object
     object_name = new_object_name
     @client.put_object(some_bucket_name, object_name, some_temp_file)

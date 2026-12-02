@@ -7,6 +7,7 @@ module Fog
         # @param bucket_name [String] Name of bucket to read from
         # @param object_name [String] Name of object to read
         # @param options [Hash] Optional parameters
+        # @option options [Integer] :generation Selects a specific revision of the object
         # @see https://cloud.google.com/storage/docs/json_api/v1/objects/get
         #
         # @return [Google::Apis::StorageV1::Object]
@@ -16,6 +17,7 @@ module Fog
 
           request_options = ::Google::Apis::RequestOptions.default.merge(options)
           @storage_json.get_object(bucket_name, object_name,
+                                   :generation => options[:generation],
                                    :options => request_options)
         end
       end

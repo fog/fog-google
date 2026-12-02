@@ -1,0 +1,233 @@
+require "helpers/test_helper"
+require "google/apis/storage_v1"
+
+class UnitTestStorageJSONGetObject < Minitest::Test
+  BODY = "\x00binary body".b.freeze
+
+  UPDATED = DateTime.new(2026, 12, 1, 12, 0, 0)
+
+  HEADERS = {
+    "content-type" => "text/csv",
+    "etag" => "CMXl7p/d1dkCEAE=",
+    "x-goog-generation" => "1520271655416517",
+    "x-goog-metageneration" => "2",
+    "x-goog-storage-class" => "STANDARD",
+    "x-goog-stored-content-length" => BODY.bytesize.to_s,
+    "x-goog-hash" => "crc32c=29h9zQ==,md5=E3lXMfORe5m4VnthJ2ox7g=="
+  }.freeze
+
+  # google-apis-core 1.x returns a Faraday response, whose header values are Strings
+  FaradayResponse = Struct.new(:header)
+
+  # google-apis-core 0.x returns an HTTP::Message, whose header values are Arrays
+  # and which repeats a header instead of joining its values
+  class HttpclientResponse
+    def header
+      headers = HEADERS.map { |name, value| [name, [value]] }.to_h
+      headers["x-goog-hash"] = HEADERS["x-goog-hash"].split(",")
+      headers
+    end
+  end
+
+  def setup
+    Fog.unmock!
+    @client = Fog::Storage.new(provider: "google", google_project: "test-project",
+                               google_json_key_string: json_key)
+    @requests = []
+    @metadata_generations = []
+    @metadata_error = nil
+    @response = FaradayResponse.new(HEADERS)
+  end
+
+  def teardown
+    Fog.mock!
+  end
+
+  def test_get_object_fetches_the_metadata_by_default
+    object = stub_storage { @client.get_object("bucket", "object") }
+
+    assert_equal(%i(metadata download), @requests)
+    assert_equal(BODY, object[:body])
+    assert_equal("https://example.com/object", object[:self_link])
+  end
+
+  def test_get_object_without_metadata_only_downloads
+    object = stub_storage { @client.get_object("bucket", "object", fetch_metadata: false) }
+
+    assert_equal(%i(download), @requests)
+    assert_equal(expected_download_object, object)
+  end
+
+  def test_get_object_without_metadata_reads_repeated_array_headers
+    @response = HttpclientResponse.new
+
+    object = stub_storage { @client.get_object("bucket", "object", fetch_metadata: false) }
+
+    assert_equal(expected_download_object, object)
+  end
+
+  def test_get_object_without_metadata_leaves_out_missing_headers
+    @response = FaradayResponse.new({ "content-type" => "text/csv" })
+
+    object = stub_storage { @client.get_object("bucket", "object", fetch_metadata: false) }
+
+    assert_equal({ name: "object", bucket: "bucket", content_type: "text/csv", body: BODY }, object)
+  end
+
+  def test_get_object_without_metadata_yields_the_content_to_a_block
+    chunks = []
+
+    object = stub_storage do
+      @client.get_object("bucket", "object", fetch_metadata: false) { |chunk, _, _| chunks << chunk }
+    end
+
+    assert_equal([BODY], chunks)
+    refute(object.key?(:body))
+    assert_equal("text/csv", object[:content_type])
+  end
+
+  def test_files_get_only_downloads
+    file = stub_storage { files.get("object") }
+
+    assert_equal(%i(download), @requests)
+    assert_equal("object", file.key)
+    assert_equal("text/csv", file.content_type)
+    assert_equal(BODY.bytesize, file.content_length)
+    assert_equal("E3lXMfORe5m4VnthJ2ox7g==", file.content_md5)
+    assert_equal(BODY, file.body)
+  end
+
+  def test_files_get_loads_the_resource_when_first_read
+    stub_storage do
+      file = files.get("object")
+
+      assert_equal("https://example.com/object", file.self_link)
+      assert_equal({ color: "blue" }, file.metadata)
+      assert_equal("private, max-age=60", file.cache_control)
+      assert_equal(UPDATED, file.last_modified)
+    end
+
+    assert_equal(%i(download metadata), @requests)
+    assert_equal([1_520_271_655_416_517], @metadata_generations,
+                 "the resource should be loaded for the downloaded generation")
+  end
+
+  def test_files_get_with_metadata_up_front
+    stub_storage do
+      file = files.get("object", fetch_metadata: true)
+
+      assert_equal(%i(metadata download), @requests)
+      assert_equal("https://example.com/object", file.self_link)
+    end
+
+    assert_equal(%i(metadata download), @requests)
+  end
+
+  def test_loaded_resource_keeps_attributes_that_are_set
+    stub_storage do
+      file = files.get("object")
+      file.cache_control = "no-store"
+
+      assert_equal({ color: "blue" }, file.metadata)
+      assert_equal("no-store", file.cache_control)
+      assert_equal("text/csv", file.content_type)
+    end
+  end
+
+  def test_save_after_get_keeps_the_stored_attributes
+    saved = []
+    put_object = ->(_bucket, _key, _body, **options) { saved << options }
+
+    stub_storage do
+      @client.stub(:put_object, put_object) do
+        file = files.get("object")
+        file.body = "new body"
+        file.save
+      end
+    end
+
+    assert_equal(%i(download metadata), @requests)
+    assert_equal("private, max-age=60", saved.first[:cache_control])
+    assert_equal({ color: "blue" }, saved.first[:metadata])
+    assert_equal("text/csv", saved.first[:content_type])
+  end
+
+  def test_resource_that_is_gone_leaves_the_attributes_empty
+    @metadata_error = ::Google::Apis::ClientError.new("notFound", status_code: 404)
+
+    stub_storage do
+      file = files.get("object")
+
+      assert_nil(file.self_link)
+      assert_nil(file.metadata)
+    end
+
+    assert_equal(%i(download metadata), @requests)
+  end
+
+  def test_new_file_loads_nothing
+    stub_storage { assert_nil(files.new(key: "object").metadata) }
+
+    assert_empty(@requests)
+  end
+
+  def test_file_body_is_loaded_with_one_request
+    body = stub_storage { files.new(key: "object").body }
+
+    assert_equal(%i(download), @requests)
+    assert_equal(BODY, body)
+  end
+
+  private
+
+  def json_key
+    {
+      type: "service_account",
+      client_email: "test@test-project.iam.gserviceaccount.com",
+      private_key: OpenSSL::PKey::RSA.new(2048).to_pem
+    }.to_json
+  end
+
+  def files
+    @client.directories.new(key: "bucket").files
+  end
+
+  def expected_download_object
+    {
+      name: "object",
+      bucket: "bucket",
+      content_type: "text/csv",
+      etag: "CMXl7p/d1dkCEAE=",
+      generation: 1_520_271_655_416_517,
+      metageneration: 2,
+      storage_class: "STANDARD",
+      size: BODY.bytesize,
+      crc32c: "29h9zQ==",
+      md5_hash: "E3lXMfORe5m4VnthJ2ox7g==",
+      body: BODY
+    }
+  end
+
+  # Stands in for Google::Apis::StorageV1::StorageService#get_object, which returns the
+  # object resource, or with a download_dest the IO and the HTTP response
+  def stub_storage(&block)
+    get_object = lambda do |bucket, name, download_dest: nil, generation: nil, **_options|
+      if download_dest
+        @requests << :download
+        download_dest.write(BODY)
+        [download_dest, @response]
+      else
+        @requests << :metadata
+        @metadata_generations << generation
+        raise @metadata_error if @metadata_error
+
+        ::Google::Apis::StorageV1::Object.new(name: name, bucket: bucket, size: BODY.bytesize,
+                                              self_link: "https://example.com/object",
+                                              cache_control: "private, max-age=60",
+                                              metadata: { "color" => "blue" }, updated: UPDATED)
+      end
+    end
+
+    @client.storage_json.stub(:get_object, get_object, &block)
+  end
+end
