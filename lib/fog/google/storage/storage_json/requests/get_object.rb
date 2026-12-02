@@ -24,7 +24,8 @@ module Fog
         # @param fetch_metadata [Boolean]
         #   Set to false to skip the metadata request and send only the download.
         #   The result then holds only what the download response describes:
-        #   see DOWNLOAD_HEADER_ATTRIBUTES, plus the hashes.
+        #   see DOWNLOAD_HEADER_ATTRIBUTES, plus the hashes. Custom metadata,
+        #   cache control and links are not part of it.
         # @param options [Hash]
         #   Request-specific options
         # @param &block [Proc]
@@ -82,8 +83,9 @@ module Fog
           buf.close! rescue nil
         end
 
-        # Download response headers whose value equals an attribute of the
-        # object resource
+        # Download response headers that match an attribute of the object
+        # resource. Content-Type is the served type, which is
+        # "application/octet-stream" for an object stored without one.
         DOWNLOAD_HEADER_ATTRIBUTES = {
           "content-type" => :content_type,
           "etag" => :etag,
