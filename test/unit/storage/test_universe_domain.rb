@@ -75,15 +75,8 @@ class TestStorageJSONUniverseDomain < Minitest::Test
   def test_universe_domain_with_real_client
     Fog.unmock!
 
-    json_key_text = {
-      client_id: "test-client-id.apps.googleusercontent.com",
-      client_secret: "notsosecret",
-      refresh_token: "refreshing-token",
-      type: "authorized_user",
-      universe_domain: "custom.universe.com"
-    }.to_json
-    mock_credentials = Google::Auth::UserRefreshCredentials.make_creds(
-      json_key_io: StringIO.new(json_key_text)
+    mock_credentials = Google::Auth::ServiceAccountCredentials.make_creds(
+      json_key_io: StringIO.new(service_account_json_key("custom.universe.com"))
     )
     mock_storage_service = StorageServiceStub.new
 
@@ -136,15 +129,8 @@ class TestStorageJSONUniverseDomain < Minitest::Test
   def test_universe_domain_set_on_application_default_credentials
     Fog.unmock!
 
-    json_key_text = {
-      client_id: "test-client-id.apps.googleusercontent.com",
-      client_secret: "notsosecret",
-      refresh_token: "refreshing-token",
-      type: "authorized_user",
-      universe_domain: "custom.universe.com"
-    }.to_json
-    mock_credentials = Google::Auth::UserRefreshCredentials.make_creds(
-      json_key_io: StringIO.new(json_key_text)
+    mock_credentials = Google::Auth::ServiceAccountCredentials.make_creds(
+      json_key_io: StringIO.new(service_account_json_key("custom.universe.com"))
     )
     mock_storage_service = StorageServiceStub.new
 
@@ -166,16 +152,8 @@ class TestStorageJSONUniverseDomain < Minitest::Test
   def test_universe_domain_set_on_json_key_credentials
     Fog.unmock!
 
-    json_key = {
-      client_secret: "privatekey",
-      client_id: "client123",
-      refresh_token: "refreshtoken",
-      type: "authorized_user",
-      quota_project_id: "test_project",
-      private_key: OpenSSL::PKey::RSA.new(2048),
-      universe_domain: "custom.universe.com"
-    }.to_json
-    mock_credentials = Google::Auth::UserRefreshCredentials.make_creds(
+    json_key = service_account_json_key("custom.universe.com")
+    mock_credentials = Google::Auth::ServiceAccountCredentials.make_creds(
       json_key_io: StringIO.new(json_key),
       scope: "https://www.googleapis.com/auth/userinfo.profile"
     )
@@ -194,5 +172,18 @@ class TestStorageJSONUniverseDomain < Minitest::Test
     assert_equal ["custom.universe.com"], mock_storage_service.universe_domain_called_with
   ensure
     Fog.mock!
+  end
+
+  private
+
+  # googleauth 1.17.9 and later allow user credentials only in the default
+  # universe, so a custom universe needs a service account
+  def service_account_json_key(universe_domain)
+    {
+      type: "service_account",
+      client_email: "test@test-project.iam.gserviceaccount.com",
+      private_key: OpenSSL::PKey::RSA.new(2048).to_pem,
+      universe_domain: universe_domain
+    }.to_json
   end
 end
