@@ -232,6 +232,64 @@ class UnitTestStorageJSONGetObject < Minitest::Test
     assert_equal(%i(download metadata), @requests)
   end
 
+  def test_reload_reads_the_stored_attributes_again
+    stub_storage do
+      file = files.get("object")
+      file.cache_control = "no-store"
+      @requests.clear
+
+      assert_same(file, file.reload)
+      assert_equal("private, max-age=60", file.cache_control)
+      assert_equal({ color: "blue" }, file.metadata)
+      assert_equal(BODY, file.body)
+    end
+
+    assert_equal(%i(metadata), @requests)
+    assert_equal([nil], @metadata_generations, "reload should read the live object")
+  end
+
+  def test_reload_of_a_missing_object_returns_nil
+    stub_storage do
+      file = files.get("object")
+      @metadata_error = ::Google::Apis::ClientError.new("notFound", status_code: 404)
+
+      assert_nil(file.reload)
+    end
+  end
+
+  def test_reload_raises_an_error_other_than_not_found
+    stub_storage do
+      file = files.get("object")
+      @metadata_error = ::Google::Apis::ClientError.new("forbidden", status_code: 403)
+
+      assert_raises(::Google::Apis::ClientError) { file.reload }
+      assert_equal("text/csv", file.content_type)
+    end
+  end
+
+  def test_save_works_again_after_reload
+    @metadata_error = ::Google::Apis::ClientError.new("notFound", status_code: 404)
+    saved = []
+    put_object = ->(_bucket, _key, _body, **options) { saved << options }
+
+    stub_storage do
+      @client.stub(:put_object, put_object) do
+        file = files.get("object")
+
+        assert_nil(file.metadata)
+        assert_raises(Fog::Errors::NotFound) { file.save }
+
+        @metadata_error = nil
+        file.reload
+        file.save
+      end
+    end
+
+    assert_equal(1, saved.size)
+    assert_equal({ color: "blue" }, saved.first[:metadata])
+    assert_equal("private, max-age=60", saved.first[:cache_control])
+  end
+
   def test_inspect_does_not_load_the_resource
     stub_storage do
       file = files.get("object")
