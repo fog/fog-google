@@ -1,0 +1,88 @@
+require "helpers/test_helper"
+require "webmock"
+
+# Requiring webmock turns it on for every test, so keep it off outside this file
+WebMock.disable!
+
+# Sends a real google-apis-core download through a stubbed HTTP layer. The
+# other get_object tests stub StorageService#get_object, so they can't tell if
+# the client stops returning the HTTP response next to the content.
+class UnitTestStorageJSONGetObjectHTTP < Minitest::Test
+  include WebMock::API
+
+  BODY = "\x00binary body".b.freeze
+  GENERATION = 1_520_271_655_416_517
+  OBJECT_URL = "https://storage.googleapis.com/storage/v1/b/bucket/o/object".freeze
+
+  def setup
+    Fog.unmock!
+    WebMock.enable!
+    # A ready-made token, so that no test depends on a token request
+    @client = Fog::Storage.new(provider: "google", google_project: "test-project",
+                               google_auth: "token")
+    @download = stub_download
+    @metadata = stub_metadata
+  end
+
+  def teardown
+    WebMock.reset!
+    WebMock.disable!
+    Fog.mock!
+  end
+
+  def test_files_get_reads_the_attributes_from_the_download_response
+    file = files.get("object")
+
+    assert_equal(BODY, file.body)
+    assert_equal("text/csv", file.content_type)
+    assert_equal("CMXl7p/d1dkCEAE=", file.etag)
+    assert_equal(GENERATION, file.generation)
+    assert_equal(2, file.metageneration)
+    assert_equal("STANDARD", file.storage_class)
+    assert_equal(BODY.bytesize, file.content_length)
+    assert_equal("29h9zQ==", file.crc32c)
+    assert_equal("E3lXMfORe5m4VnthJ2ox7g==", file.content_md5)
+    assert_requested(@download, times: 1)
+    assert_not_requested(@metadata)
+  end
+
+  def test_files_get_loads_the_rest_for_the_downloaded_generation
+    file = files.get("object")
+
+    assert_equal("private, max-age=60", file.cache_control)
+    assert_equal({ color: "blue" }, file.metadata)
+    assert_requested(@download, times: 1)
+    assert_requested(@metadata, times: 1)
+  end
+
+  private
+
+  def files
+    @client.directories.new(key: "bucket").files
+  end
+
+  def stub_download
+    stub_request(:get, OBJECT_URL).with(query: hash_including("alt" => "media")).to_return(
+      body: BODY,
+      headers: {
+        "Content-Type" => "text/csv",
+        "ETag" => "CMXl7p/d1dkCEAE=",
+        "X-Goog-Generation" => GENERATION.to_s,
+        "X-Goog-Metageneration" => "2",
+        "X-Goog-Storage-Class" => "STANDARD",
+        "X-Goog-Stored-Content-Length" => BODY.bytesize.to_s,
+        "X-Goog-Hash" => ["crc32c=29h9zQ==", "md5=E3lXMfORe5m4VnthJ2ox7g=="]
+      }
+    )
+  end
+
+  def stub_metadata
+    stub_request(:get, OBJECT_URL).with(query: hash_including("generation" => GENERATION.to_s)).to_return(
+      headers: { "Content-Type" => "application/json" },
+      body: {
+        name: "object", bucket: "bucket", generation: GENERATION.to_s, size: BODY.bytesize.to_s,
+        cacheControl: "private, max-age=60", metadata: { color: "blue" }
+      }.to_json
+    )
+  end
+end
