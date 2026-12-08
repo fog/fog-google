@@ -59,6 +59,27 @@ module Fog
           @resource_request = request
         end
 
+        # Reads the stored attributes again with one metadata request. The body
+        # is kept. Fog::Model#reload can't be used here: it passes every
+        # attribute to its writer, and predefined_acl= rejects nil.
+        #
+        # @return [self, nil] nil if the object no longer exists
+        def reload
+          requires :directory, :key
+
+          file = collection.new(service.get_object_metadata(directory.key, key).to_h)
+          (self.class.attributes - %i(predefined_acl uniform)).each do |name|
+            attributes[name] = file.attributes[name]
+          end
+          @resource_request = nil
+          @resource_gone = false
+          self
+        rescue ::Google::Apis::ClientError => e
+          raise e unless e.status_code == 404
+
+          nil
+        end
+
         # https://cloud.google.com/storage/docs/access-control/lists#predefined-acls
         VALID_PREDEFINED_ACLS = [
           "authenticatedRead",
