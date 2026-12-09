@@ -204,6 +204,9 @@ module Fog
           options[:predefined_acl] ||= @predefined_acl unless @uniform
 
           service.put_object(directory.key, key, body, **options)
+          # The write replaced the generation that get may have pinned, so
+          # reload reads the latest one
+          @get_options&.delete(:generation)
           self.content_length = Fog::Storage.get_body_size(body)
           self.content_type ||= Fog::Storage.get_content_type(body)
           true
