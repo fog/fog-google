@@ -55,6 +55,32 @@ class UnitTestStorageJSONGetObjectHTTP < Minitest::Test
     assert_requested(@metadata, times: 1)
   end
 
+  def test_on_demand_load_fails_if_the_metadata_changed_after_the_download
+    stub_request(:get, OBJECT_URL)
+      .with(query: hash_including("generation" => GENERATION.to_s, "ifMetagenerationMatch" => "2"))
+      .to_return(status: 412)
+
+    file = files.get("object")
+
+    assert_equal(2, file.metageneration)
+    error = assert_raises(::Google::Apis::ClientError) { file.metadata }
+    assert_equal(412, error.status_code)
+  end
+
+  def test_get_object_metadata_sends_the_preconditions
+    conditions = { "ifGenerationMatch" => "5", "ifGenerationNotMatch" => "6",
+                   "ifMetagenerationMatch" => "7", "ifMetagenerationNotMatch" => "8" }
+    request = stub_request(:get, OBJECT_URL).with(query: hash_including(conditions)).to_return(
+      headers: { "Content-Type" => "application/json" }, body: { name: "object" }.to_json
+    )
+
+    @client.get_object_metadata("bucket", "object",
+                                :if_generation_match => 5, :if_generation_not_match => 6,
+                                :if_metageneration_match => 7, :if_metageneration_not_match => 8)
+
+    assert_requested(request, times: 1)
+  end
+
   def test_ranged_get_reads_missing_checksums_from_the_resource
     stub_request(:get, OBJECT_URL)
       .with(query: hash_including("alt" => "media"), headers: { "Range" => "bytes=0-2" })
@@ -123,7 +149,8 @@ class UnitTestStorageJSONGetObjectHTTP < Minitest::Test
   end
 
   def stub_metadata
-    stub_request(:get, OBJECT_URL).with(query: hash_including("generation" => GENERATION.to_s)).to_return(
+    version = { "generation" => GENERATION.to_s, "ifMetagenerationMatch" => "2" }
+    stub_request(:get, OBJECT_URL).with(query: hash_including(version)).to_return(
       headers: { "Content-Type" => "application/json" },
       body: {
         name: "object", bucket: "bucket", generation: GENERATION.to_s, size: BODY.bytesize.to_s,

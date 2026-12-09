@@ -58,11 +58,14 @@ module Fog
 
         # Called by Files#get when it skipped the metadata request. Remembers
         # the object that was downloaded, so the rest is loaded from it even
-        # if the key changes later. The request takes the options given to
-        # get, such as :projection.
+        # if the key changes later. The request asks for the generation and
+        # metageneration that were downloaded, so every attribute describes
+        # one version of the object. It also takes the options given to get,
+        # such as :projection.
         def defer_resource(options = {})
           options = options.reject { |name, _| name == :fetch_metadata }
-          @resource_request = [directory.key, key, options.merge(:generation => generation)]
+          version = { :generation => generation, :if_metageneration_match => metageneration }
+          @resource_request = [directory.key, key, options.merge(version.reject { |_, value| value.nil? })]
         end
 
         # Shows what is loaded, without sending the metadata request
@@ -218,9 +221,10 @@ module Fog
 
         attr_writer :directory
 
-        # Loads the attributes once, from the object and generation that were
+        # Loads the attributes once, from the version of the object that was
         # downloaded. Attributes that are already set are kept. A request that
         # fails is sent again on the next read, unless that generation is gone.
+        # If only the metadata changed since the download, it fails with a 412.
         def load_resource
           return unless @resource_request
 
