@@ -55,16 +55,18 @@ class UnitTestStorageJSONGetObjectHTTP < Minitest::Test
     assert_requested(@metadata, times: 1)
   end
 
-  def test_on_demand_load_fails_if_the_metadata_changed_after_the_download
-    stub_request(:get, OBJECT_URL)
-      .with(query: hash_including("generation" => GENERATION.to_s, "ifMetagenerationMatch" => "2"))
-      .to_return(status: 412)
+  def test_on_demand_load_stops_if_the_metadata_changed_after_the_download
+    changed = stub_request(:get, OBJECT_URL)
+              .with(query: hash_including("generation" => GENERATION.to_s, "ifMetagenerationMatch" => "2"))
+              .to_return(status: 412)
 
     file = files.get("object")
 
     assert_equal(2, file.metageneration)
-    error = assert_raises(::Google::Apis::ClientError) { file.metadata }
-    assert_equal(412, error.status_code)
+    assert_nil(file.metadata)
+    assert_nil(file.cache_control)
+    assert_raises(Fog::Errors::NotFound) { file.save }
+    assert_requested(changed, times: 1)
   end
 
   def test_get_object_metadata_sends_the_preconditions

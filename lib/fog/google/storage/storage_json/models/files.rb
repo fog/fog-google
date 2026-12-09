@@ -45,9 +45,7 @@ module Fog
           requires :directory
           options = { :fetch_metadata => false }.merge(options)
           data = service.get_object(directory.key, key, **options, &block).to_h
-          file = new(data)
-          file.defer_resource(options) unless options[:fetch_metadata]
-          file
+          new(data).tap { |file| file.read_by_get(options) }
         rescue ::Google::Apis::ClientError => e
           raise e unless e.status_code == 404
 

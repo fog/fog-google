@@ -56,16 +56,18 @@ module Fog
           end
         end
 
-        # Called by Files#get when it skipped the metadata request. Remembers
-        # the object that was downloaded, so the rest is loaded from it even
-        # if the key changes later. The request asks for the generation and
-        # metageneration that were downloaded, so every attribute describes
-        # one version of the object. It also takes the options given to get,
-        # such as :projection.
-        def defer_resource(options = {})
-          options = options.reject { |name, _| name == :fetch_metadata }
-          version = { :generation => generation, :if_metageneration_match => metageneration }
-          @resource_request = [directory.key, key, options.merge(version.reject { |_, value| value.nil? })]
+        # Preconditions guard one read. A later read would fail or be skipped
+        # once the object changed, so reload drops them.
+        GET_PRECONDITIONS = %i(
+          if_generation_match if_generation_not_match
+          if_metageneration_match if_metageneration_not_match
+        ).freeze
+
+        # Called by Files#get. Keeps the options for reload, without the
+        # preconditions, and defers the metadata request unless it was sent.
+        def read_by_get(options = {})
+          @get_options = options.reject { |name, _| GET_PRECONDITIONS.include?(name) }
+          defer_resource(options) unless options[:fetch_metadata]
         end
 
         # Shows what is loaded, without sending the metadata request
@@ -77,10 +79,11 @@ module Fog
           @resource_request = request
         end
 
-        # Reads the object again as Files#get does: one download, and the rest
-        # on demand from the generation that was downloaded. Unsaved changes
-        # are dropped, the body included, so the body and the attributes
-        # describe the same version of the object.
+        # Reads the object again with the options given to Files#get, such as
+        # :generation, :projection, :fetch_metadata and request headers. The
+        # preconditions are left out. Unsaved changes are dropped, the body
+        # included, so the body and the attributes describe the same version
+        # of the object.
         #
         # Fog::Model#reload can't be used here. It passes every attribute to
         # its writer, and predefined_acl= rejects nil. It also keeps the old
@@ -90,12 +93,12 @@ module Fog
         def reload
           requires :directory, :key
 
-          file = collection.get(key)
+          file = collection.get(key, @get_options || {})
           return unless file
 
           attributes.replace(file.attributes)
           @resource_request = file.resource_request
-          @resource_gone = false
+          @resource_outdated = false
           self
         end
 
@@ -186,9 +189,9 @@ module Fog
 
           # Keeps the stored metadata and cache control of a file from Files#get
           load_resource
-          if @resource_gone
+          if @resource_outdated
             raise Fog::Errors::NotFound.new(
-              "#{key} was replaced or deleted after it was read, so its stored " \
+              "#{key} was changed or deleted after it was read, so its stored " \
               "attributes can't be kept. Read it again before saving."
             )
           end
@@ -221,10 +224,23 @@ module Fog
 
         attr_writer :directory
 
+        # Remembers the object that was downloaded, so the rest is loaded from
+        # it even if the key changes later. The request asks for the
+        # generation and metageneration that were downloaded, so every
+        # attribute describes one version of the object. It also takes the
+        # options given to get, such as :projection.
+        def defer_resource(options = {})
+          options = options.reject { |name, _| name == :fetch_metadata }
+          version = { :generation => generation, :if_metageneration_match => metageneration }
+          @resource_request = [directory.key, key, options.merge(version.reject { |_, value| value.nil? })]
+        end
+
         # Loads the attributes once, from the version of the object that was
         # downloaded. Attributes that are already set are kept. A request that
-        # fails is sent again on the next read, unless that generation is gone.
-        # If only the metadata changed since the download, it fails with a 412.
+        # fails is sent again on the next read, unless the object changed: a
+        # 404 means the generation is gone, a 412 that its metadata changed.
+        # Neither can succeed later, so the attributes stay nil and save
+        # raises until the file is read again.
         def load_resource
           return unless @resource_request
 
@@ -237,10 +253,10 @@ module Fog
             merge_attributes(name => value) unless attributes.key?(attribute)
           end
         rescue ::Google::Apis::ClientError => e
-          raise e unless e.status_code == 404
+          raise e unless [404, 412].include?(e.status_code)
 
           @resource_request = nil
-          @resource_gone = true
+          @resource_outdated = true
         end
       end
     end
