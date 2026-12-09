@@ -99,6 +99,20 @@ class UnitTestStorageJSONGetObject < Minitest::Test
     assert_equal(BODY, file.body)
   end
 
+  def test_attribute_missing_from_the_download_is_read_from_the_resource
+    @response = FaradayResponse.new(HEADERS.reject { |name, _| name == "x-goog-stored-content-length" })
+
+    stub_storage do
+      file = files.get("object")
+
+      assert_equal("text/csv", file.content_type)
+      assert_equal(%i(download), @requests)
+      assert_equal(BODY.bytesize, file.content_length)
+    end
+
+    assert_equal(%i(download metadata), @requests)
+  end
+
   def test_files_get_loads_the_resource_when_first_read
     stub_storage do
       file = files.get("object")

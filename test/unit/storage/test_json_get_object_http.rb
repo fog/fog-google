@@ -55,6 +55,27 @@ class UnitTestStorageJSONGetObjectHTTP < Minitest::Test
     assert_requested(@metadata, times: 1)
   end
 
+  def test_ranged_get_reads_missing_checksums_from_the_resource
+    stub_request(:get, OBJECT_URL)
+      .with(query: hash_including("alt" => "media"), headers: { "Range" => "bytes=0-2" })
+      .to_return(status: 206, body: BODY.byteslice(0, 3), headers: {
+                   "Content-Range" => "bytes 0-2/#{BODY.bytesize}",
+                   "X-Goog-Generation" => GENERATION.to_s
+                 })
+    resource = stub_request(:get, OBJECT_URL).with(query: hash_including("generation" => GENERATION.to_s)).to_return(
+      headers: { "Content-Type" => "application/json" },
+      body: { md5Hash: "E3lXMfORe5m4VnthJ2ox7g==", crc32c: "29h9zQ==" }.to_json
+    )
+
+    file = files.get("object", header: { "Range" => "bytes=0-2" })
+
+    assert_equal(BODY.byteslice(0, 3), file.body)
+    assert_not_requested(resource)
+    assert_equal("E3lXMfORe5m4VnthJ2ox7g==", file.content_md5)
+    assert_equal("29h9zQ==", file.crc32c)
+    assert_requested(resource, times: 1)
+  end
+
   private
 
   def files
