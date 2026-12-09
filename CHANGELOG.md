@@ -4,6 +4,12 @@ The format is loosely based on [Keep a Changelog](http://keepachangelog.com/en/1
 
 This project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## 1.32.0
+
+### User-facing
+
+- #666 Support `match_glob` in `StorageJSON::Files#all` and `list_objects`
+
 ## 1.31.0
 
 ### User-facing
