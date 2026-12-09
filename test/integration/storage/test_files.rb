@@ -179,8 +179,16 @@ class TestStorageRequests < StorageShared
 
   def test_files_copy
     target_object_name = new_object_name
-    @client.directories.get(some_bucket_name).files.get(some_object_name).copy(some_bucket_name,
-                                                                               target_object_name)
+    copy = @client.directories.get(some_bucket_name).files.get(some_object_name).copy(some_bucket_name,
+                                                                                      target_object_name)
+    stored = @client.get_object_metadata(some_bucket_name, target_object_name)
+
+    assert_equal(target_object_name, copy.key)
+    assert_equal(some_bucket_name, copy.directory.key)
+    assert_equal(stored.generation, copy.generation)
+    assert_equal(stored.etag, copy.etag)
+    assert_equal(stored.size, copy.content_length)
+    assert_equal(temp_file_content, copy.body)
 
     content = @client.directories.get(some_bucket_name).files.get(target_object_name)
     assert_equal(content.body, temp_file_content)
