@@ -194,6 +194,20 @@ class TestStorageRequests < StorageShared
     assert_equal(%w(a/1 a/2 a/3), keys)
   end
 
+  def test_files_all_with_match_glob
+    directory = @client.directories.get(some_bucket_name)
+    %w(glob/1.txt glob/2.csv glob/sub/3.txt).each do |key|
+      directory.files.create(:key => key, :body => temp_file_content)
+    end
+
+    keys = directory.files.all(:prefix => "glob/", :match_glob => "glob/*.txt").map(&:key)
+    assert_equal(%w(glob/1.txt), keys)
+
+    keys = []
+    directory.files.all(:match_glob => "glob/**.txt", :max_results => 1).each { |file| keys << file.key }
+    assert_equal(%w(glob/1.txt glob/sub/3.txt), keys)
+  end
+
   def test_files_copy
     target_object_name = new_object_name
     copy = @client.directories.get(some_bucket_name).files.get(some_object_name).copy(some_bucket_name,

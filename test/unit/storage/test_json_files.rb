@@ -34,6 +34,26 @@ class UnitTestStorageJSONFiles < Minitest::Test
     end
   end
 
+  def test_each_keeps_match_glob_given_to_all
+    stub_list_objects(nil => [%w(a/1.txt), "a/1.txt"], "a/1.txt" => [%w(b/2.txt), nil]) do
+      files.all(match_glob: "**/*.txt").each { |_file| nil }
+    end
+
+    assert_equal(["**/*.txt"] * 3, @listings.map { |options| options[:match_glob] },
+                 "every page should be listed with the glob")
+  end
+
+  def test_all_takes_match_glob_by_attribute_name_or_alias
+    ["match_glob", "matchGlob", :match_glob].each do |key|
+      @listings.clear
+      stub_list_objects(nil => [%w(a/1.txt), nil]) do
+        files.all(key => "**/*.txt")
+      end
+
+      assert_equal("**/*.txt", @listings.last[:match_glob], "#{key.inspect} should be passed on as :match_glob")
+    end
+  end
+
   private
 
   def files

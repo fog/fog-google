@@ -10,6 +10,7 @@ module Fog
         attribute :common_prefixes, :aliases => "CommonPrefixes"
         attribute :delimiter,       :aliases => "Delimiter"
         attribute :directory
+        attribute :match_glob,      :aliases => "matchGlob"
         attribute :page_token,      :aliases => %w(pageToken page_token)
         attribute :max_results,     :aliases => %w(MaxKeys max-keys)
         attribute :prefix,          :aliases => "Prefix"

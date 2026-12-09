@@ -8,6 +8,8 @@ module Fog
         # @param options [Hash] Optional hash of options
         # @option options [String] :delimiter Delimiter to collapse objects
         #   under to emulate a directory-like mode
+        # @option options [String] :match_glob Glob pattern that an object's
+        #   name must match in order to be returned
         # @option options [Integer] :max_results Maximum number of results to
         #   retrieve
         # @option options [String] :page_token Token to select a particular page
@@ -22,6 +24,7 @@ module Fog
         def list_objects(bucket, options = {})
           allowed_opts = %i(
             delimiter
+            match_glob
             max_results
             page_token
             prefix
