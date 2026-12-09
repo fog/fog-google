@@ -4,6 +4,16 @@ The format is loosely based on [Keep a Changelog](http://keepachangelog.com/en/1
 
 This project adheres to [Semantic Versioning](http://semver.org/spec/v2.0.0.html).
 
+## 1.31.0
+
+### User-facing
+
+- #664 Make `Files#get` download-only and load the other metadata on demand. `File#reload` now works, `File#copy` sends one request, and `get` then `save` raises `Fog::Errors::NotFound` if the object changed after the download. Pass `fetch_metadata: true` to load everything up front.
+
+### Development changes
+
+- #665 Use service account credentials in the universe domain tests
+
 ## 1.30.0
 
 ### User-facing
