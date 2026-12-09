@@ -82,7 +82,8 @@ class TestStorageRequests < StorageShared
 
     assert_equal(temp_file_content, object[:body])
     assert_equal(some_object_name, object[:name])
-    assert_equal(metadata.content_type, object[:content_type])
+    # A download serves an object stored without a type as application/octet-stream
+    assert_equal(metadata.content_type || "application/octet-stream", object[:content_type])
     assert_equal(metadata.size, object[:size])
     assert_equal(metadata.md5_hash, object[:md5_hash])
     assert_equal(metadata.generation, object[:generation])
