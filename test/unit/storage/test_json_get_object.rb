@@ -40,6 +40,7 @@ class UnitTestStorageJSONGetObject < Minitest::Test
     @metadata_metagenerations = []
     @metadata_error = nil
     @download_error = nil
+    @download_options = []
     @download_body = BODY
     @response = FaradayResponse.new(HEADERS)
   end
@@ -251,6 +252,26 @@ class UnitTestStorageJSONGetObject < Minitest::Test
     assert_equal(%i(download metadata), @requests)
   end
 
+  def test_save_raises_when_the_metadata_changed
+    @metadata_error = ::Google::Apis::ClientError.new("conditionNotMet", status_code: 412)
+    saved = []
+    put_object = ->(_bucket, _key, _body, **options) { saved << options }
+
+    stub_storage do
+      @client.stub(:put_object, put_object) do
+        file = files.get("object")
+        file.body = "new body"
+
+        assert_nil(file.metadata)
+        assert_nil(file.cache_control)
+        assert_raises(Fog::Errors::NotFound) { file.save }
+      end
+    end
+
+    assert_empty(saved)
+    assert_equal(%i(download metadata), @requests)
+  end
+
   def test_reload_reads_the_object_again
     stub_storage do
       file = files.get("object")
@@ -269,6 +290,39 @@ class UnitTestStorageJSONGetObject < Minitest::Test
     assert_equal(%i(download metadata), @requests)
     assert_equal([1_520_271_655_416_517], @metadata_generations,
                  "the resource should be loaded for the generation that reload downloaded")
+  end
+
+  def test_reload_reuses_the_get_options_without_the_preconditions
+    header = { "x-goog-user-project" => "billing-project" }
+
+    stub_storage do
+      file = files.get("object", generation: 1_520_271_655_416_517, projection: "full",
+                                 if_generation_match: 1_520_271_655_416_517,
+                                 if_metageneration_not_match: 1, header: header)
+      file.reload
+    end
+
+    first, again = @download_options
+    assert_equal(1_520_271_655_416_517, again[:generation])
+    assert_equal("full", again[:projection])
+    assert_equal(header, again[:options].header)
+    assert_equal(1_520_271_655_416_517, first[:if_generation_match])
+    assert_equal(1, first[:if_metageneration_not_match])
+    assert_nil(again[:if_generation_match])
+    assert_nil(again[:if_metageneration_not_match])
+  end
+
+  def test_reload_keeps_fetch_metadata
+    stub_storage do
+      file = files.get("object", fetch_metadata: true)
+      @requests.clear
+      file.reload
+
+      assert_equal(%i(metadata download), @requests)
+      assert_equal({ color: "blue" }, file.metadata)
+    end
+
+    assert_equal(%i(metadata download), @requests)
   end
 
   def test_reload_of_a_missing_object_returns_nil
@@ -378,6 +432,7 @@ class UnitTestStorageJSONGetObject < Minitest::Test
     get_object = lambda do |bucket, name, download_dest: nil, generation: nil, projection: nil, **options|
       if download_dest
         @requests << :download
+        @download_options << { generation: generation, projection: projection }.merge(options)
         raise @download_error if @download_error
 
         download_dest.write(@download_body)
