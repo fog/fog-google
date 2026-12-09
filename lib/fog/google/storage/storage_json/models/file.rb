@@ -56,18 +56,25 @@ module Fog
           end
         end
 
-        # Preconditions guard one read. A later read would fail or be skipped
-        # once the object changed, so reload drops them.
+        # Preconditions guard only the download that Files#get sends. Once the
+        # object changes, a later read with them would fail or be skipped, so
+        # neither the metadata request nor reload sends them.
         GET_PRECONDITIONS = %i(
           if_generation_match if_generation_not_match
           if_metageneration_match if_metageneration_not_match
         ).freeze
 
+        # The HTTP precondition headers, which a caller can pass to Files#get
+        # in :header. See https://www.rfc-editor.org/rfc/rfc9110#section-13.1
+        PRECONDITION_HEADERS = %w(
+          if-match if-none-match if-modified-since if-unmodified-since if-range
+        ).freeze
+
         # Called by Files#get. Keeps the options for reload, without the
         # preconditions, and defers the metadata request unless it was sent.
         def read_by_get(options = {})
-          @get_options = options.reject { |name, _| GET_PRECONDITIONS.include?(name) }
-          defer_resource(options) unless options[:fetch_metadata]
+          @get_options = without_preconditions(options)
+          defer_resource(@get_options) unless options[:fetch_metadata]
         end
 
         # Shows what is loaded, without sending the metadata request
@@ -81,9 +88,9 @@ module Fog
 
         # Reads the object again with the options given to Files#get, such as
         # :generation, :projection, :fetch_metadata and request headers. The
-        # preconditions are left out. Unsaved changes are dropped, the body
-        # included, so the body and the attributes describe the same version
-        # of the object.
+        # preconditions are left out, the HTTP precondition headers included.
+        # Unsaved changes are dropped, the body and a staged ACL included, so
+        # the body and the attributes describe the same version of the object.
         #
         # Fog::Model#reload can't be used here. It passes every attribute to
         # its writer, and predefined_acl= rejects nil. It also keeps the old
@@ -99,6 +106,7 @@ module Fog
           attributes.replace(file.attributes)
           @resource_request = file.resource_request
           @resource_outdated = false
+          @predefined_acl = nil
           self
         end
 
@@ -232,12 +240,23 @@ module Fog
         # Remembers the object that was downloaded, so the rest is loaded from
         # it even if the key changes later. The request asks for the
         # generation and metageneration that were downloaded, so every
-        # attribute describes one version of the object. It also takes the
-        # options given to get, such as :projection.
-        def defer_resource(options = {})
+        # attribute describes one version of the object. That exact match
+        # takes the place of the caller's preconditions, which the download
+        # already passed. GCS can ignore ifMetagenerationMatch when
+        # ifMetagenerationNotMatch is sent with it. The request also takes the
+        # other options given to get, such as :projection.
+        def defer_resource(options)
           options = options.reject { |name, _| name == :fetch_metadata }
           version = { :generation => generation, :if_metageneration_match => metageneration }
           @resource_request = [directory.key, key, options.merge(version.reject { |_, value| value.nil? })]
+        end
+
+        def without_preconditions(options)
+          options = options.reject { |name, _| GET_PRECONDITIONS.include?(name) }
+          return options unless options[:header]
+
+          header = options[:header].reject { |name, _| PRECONDITION_HEADERS.include?(name.to_s.downcase) }
+          options.merge(:header => header)
         end
 
         # Loads the attributes once, from the version of the object that was

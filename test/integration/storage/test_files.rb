@@ -82,6 +82,23 @@ class TestStorageRequests < StorageShared
     assert_equal({ :color => "blue" }, saved.metadata)
   end
 
+  def test_files_get_with_a_not_match_loads_only_the_downloaded_metageneration
+    file_name = new_object_name
+    directory = @client.directories.get(some_bucket_name)
+    directory.files.create(:key => file_name, :body => temp_file_content, :metadata => { "tag" => "old" })
+
+    file = directory.files.get(file_name, :if_metageneration_not_match => 100)
+    # Changes the metadata after the download, so the metageneration goes up
+    @client.storage_json.patch_object(some_bucket_name, file_name,
+                                      ::Google::Apis::StorageV1::Object.new(metadata: { "tag" => "new" }))
+
+    assert_equal(1, file.metageneration)
+    assert_nil(file.metadata)
+    assert_raises(Fog::Errors::NotFound) { file.save }
+    assert_same(file, file.reload)
+    assert_equal({ :tag => "new" }, file.metadata)
+  end
+
   def test_files_set_body_string
     file_name = new_object_name
     directory = @client.directories.get(some_bucket_name)

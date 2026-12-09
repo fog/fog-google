@@ -129,6 +129,67 @@ class UnitTestStorageJSONGetObjectHTTP < Minitest::Test
     assert_equal([[replacement, { color: "red" }]], uploaded)
   end
 
+  def test_on_demand_load_sends_the_downloaded_version_without_the_preconditions
+    stub_request(:get, OBJECT_URL)
+      .with(query: { "alt" => "media", "ifMetagenerationNotMatch" => "1" })
+      .to_return(body: BODY, headers: {
+                   "X-Goog-Generation" => GENERATION.to_s,
+                   "X-Goog-Metageneration" => "2"
+                 })
+    exact = { "generation" => GENERATION.to_s, "ifMetagenerationMatch" => "2" }
+    stub_request(:get, OBJECT_URL).with(query: exact).to_return(status: 412)
+    # GCS ignores the exact match when a passing not-match comes with it
+    stub_request(:get, OBJECT_URL).with(query: exact.merge("ifMetagenerationNotMatch" => "1"))
+                                  .to_return(headers: { "Content-Type" => "application/json" },
+                                             body: { metageneration: "3", metadata: { tag: "new" } }.to_json)
+
+    file = files.get("object", if_metageneration_not_match: 1)
+
+    assert_equal(2, file.metageneration)
+    assert_nil(file.metadata)
+  end
+
+  def test_on_demand_load_drops_the_if_match_header
+    file = files.get("object", header: { "If-Match" => "CMXl7p/d1dkCEAE=", "X-Goog-User-Project" => "billing" })
+
+    assert_equal({ color: "blue" }, file.metadata)
+    assert_requested(:get, OBJECT_URL, query: hash_including("alt" => "media"),
+                                       headers: { "If-Match" => "CMXl7p/d1dkCEAE=" }, times: 1)
+    assert_requested(:get, OBJECT_URL, query: hash_including("ifMetagenerationMatch" => "2"), times: 1) do |request|
+      !request.headers.key?("If-Match") && request.headers["X-Goog-User-Project"] == "billing"
+    end
+  end
+
+  def test_reload_discards_a_staged_public_acl
+    file = files.get("object")
+    file.public = true
+    assert_same(file, file.reload)
+
+    uploaded_acls = []
+    put = ->(_bucket, _key, _body, **options) { uploaded_acls << options[:predefined_acl] }
+    @client.stub(:put_object, put) { file.save }
+
+    assert_equal([nil], uploaded_acls)
+  end
+
+  def test_reload_drops_the_original_if_match_header
+    media = { "alt" => "media" }
+    old_etag = { "If-Match" => "old-etag" }
+    conditional = stub_request(:get, OBJECT_URL).with(query: media, headers: old_etag)
+                                                .to_return(body: BODY, headers: { "X-Goog-Generation" => GENERATION.to_s })
+                                                .then.to_return(status: 412)
+    refreshed = stub_request(:get, OBJECT_URL)
+                .with(query: media) { |request| !request.headers.key?("If-Match") }
+                .to_return(body: "replacement bytes", headers: { "X-Goog-Generation" => (GENERATION + 1).to_s })
+
+    file = files.get("object", header: old_etag)
+
+    assert_same(file, file.reload)
+    assert_equal("replacement bytes", file.body)
+    assert_requested(conditional, times: 1)
+    assert_requested(refreshed, times: 1)
+  end
+
   private
 
   def files
