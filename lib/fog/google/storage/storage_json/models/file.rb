@@ -27,6 +27,21 @@ module Fog
 
         # attribute :body
 
+        # Attributes that a download response describes in its headers. If the
+        # response left one out, as a ranged download can with the checksums,
+        # reading it loads the resource.
+        DOWNLOAD_ATTRIBUTES = %i(
+          content_type etag generation metageneration storage_class
+          content_length crc32c content_md5
+        ).freeze
+
+        DOWNLOAD_ATTRIBUTES.each do |name|
+          define_method(name) do
+            load_resource if attributes[name].nil?
+            attributes[name]
+          end
+        end
+
         # Attributes that a download response does not describe. A file from
         # Files#get loads them with one metadata request when first read.
         RESOURCE_ATTRIBUTES = %i(
