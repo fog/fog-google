@@ -8,6 +8,14 @@ module Fog
         # @param object_name [String] Name of object to read
         # @param options [Hash] Optional parameters
         # @option options [Integer] :generation Selects a specific revision of the object
+        # @option options [Integer] :if_generation_match
+        #   Makes the operation conditional on whether the object's current generation matches the given value.
+        # @option options [Integer] :if_generation_not_match
+        #   Makes the operation conditional on whether the object's current generation does not match the given value.
+        # @option options [Integer] :if_metageneration_match
+        #   Makes the operation conditional on whether the object's current metageneration matches the given value.
+        # @option options [Integer] :if_metageneration_not_match
+        #   Makes the operation conditional on whether the object's current metageneration does not match the given value.
         # @option options [String] :projection Set of properties to return
         # @see https://cloud.google.com/storage/docs/json_api/v1/objects/get
         #
@@ -19,6 +27,10 @@ module Fog
           request_options = ::Google::Apis::RequestOptions.default.merge(options)
           @storage_json.get_object(bucket_name, object_name,
                                    :generation => options[:generation],
+                                   :if_generation_match => options[:if_generation_match],
+                                   :if_generation_not_match => options[:if_generation_not_match],
+                                   :if_metageneration_match => options[:if_metageneration_match],
+                                   :if_metageneration_not_match => options[:if_metageneration_not_match],
                                    :projection => options[:projection],
                                    :options => request_options)
         end

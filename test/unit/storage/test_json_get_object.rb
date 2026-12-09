@@ -37,6 +37,7 @@ class UnitTestStorageJSONGetObject < Minitest::Test
     @metadata_generations = []
     @metadata_projections = []
     @metadata_names = []
+    @metadata_metagenerations = []
     @metadata_error = nil
     @download_error = nil
     @download_body = BODY
@@ -128,6 +129,8 @@ class UnitTestStorageJSONGetObject < Minitest::Test
     assert_equal(%i(download metadata), @requests)
     assert_equal([1_520_271_655_416_517], @metadata_generations,
                  "the resource should be loaded for the downloaded generation")
+    assert_equal([2], @metadata_metagenerations,
+                 "the resource should be loaded for the downloaded metageneration")
   end
 
   def test_files_get_with_metadata_up_front
@@ -372,7 +375,7 @@ class UnitTestStorageJSONGetObject < Minitest::Test
   # Stands in for Google::Apis::StorageV1::StorageService#get_object, which returns the
   # object resource, or with a download_dest the IO and the HTTP response
   def stub_storage(&block)
-    get_object = lambda do |bucket, name, download_dest: nil, generation: nil, projection: nil, **_options|
+    get_object = lambda do |bucket, name, download_dest: nil, generation: nil, projection: nil, **options|
       if download_dest
         @requests << :download
         raise @download_error if @download_error
@@ -384,6 +387,7 @@ class UnitTestStorageJSONGetObject < Minitest::Test
         @metadata_generations << generation
         @metadata_projections << projection
         @metadata_names << name
+        @metadata_metagenerations << options[:if_metageneration_match]
         raise @metadata_error if @metadata_error
 
         object = ::Google::Apis::StorageV1::Object.new(name: name, bucket: bucket, size: BODY.bytesize,
