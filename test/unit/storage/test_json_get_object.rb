@@ -38,6 +38,8 @@ class UnitTestStorageJSONGetObject < Minitest::Test
     @metadata_projections = []
     @metadata_names = []
     @metadata_error = nil
+    @download_error = nil
+    @download_body = BODY
     @response = FaradayResponse.new(HEADERS)
   end
 
@@ -246,62 +248,68 @@ class UnitTestStorageJSONGetObject < Minitest::Test
     assert_equal(%i(download metadata), @requests)
   end
 
-  def test_reload_reads_the_stored_attributes_again
+  def test_reload_reads_the_object_again
     stub_storage do
       file = files.get("object")
       file.cache_control = "no-store"
+      file.body = "an unsaved change"
+      @download_body = "replacement"
       @requests.clear
 
       assert_same(file, file.reload)
+      assert_equal(%i(download), @requests)
+      assert_equal("replacement", file.body)
       assert_equal("private, max-age=60", file.cache_control)
       assert_equal({ color: "blue" }, file.metadata)
-      assert_equal(BODY, file.body)
     end
 
-    assert_equal(%i(metadata), @requests)
-    assert_equal([nil], @metadata_generations, "reload should read the live object")
+    assert_equal(%i(download metadata), @requests)
+    assert_equal([1_520_271_655_416_517], @metadata_generations,
+                 "the resource should be loaded for the generation that reload downloaded")
   end
 
   def test_reload_of_a_missing_object_returns_nil
     stub_storage do
       file = files.get("object")
-      @metadata_error = ::Google::Apis::ClientError.new("notFound", status_code: 404)
+      @download_error = ::Google::Apis::ClientError.new("notFound", status_code: 404)
 
       assert_nil(file.reload)
+      assert_equal(BODY, file.body)
     end
   end
 
   def test_reload_raises_an_error_other_than_not_found
     stub_storage do
       file = files.get("object")
-      @metadata_error = ::Google::Apis::ClientError.new("forbidden", status_code: 403)
+      @download_error = ::Google::Apis::ClientError.new("forbidden", status_code: 403)
 
       assert_raises(::Google::Apis::ClientError) { file.reload }
       assert_equal("text/csv", file.content_type)
     end
   end
 
-  def test_save_works_again_after_reload
+  def test_save_after_reload_writes_the_replacement
     @metadata_error = ::Google::Apis::ClientError.new("notFound", status_code: 404)
     saved = []
-    put_object = ->(_bucket, _key, _body, **options) { saved << options }
+    put_object = ->(_bucket, _key, body, **options) { saved << [body, options] }
 
     stub_storage do
       @client.stub(:put_object, put_object) do
         file = files.get("object")
 
-        assert_nil(file.metadata)
         assert_raises(Fog::Errors::NotFound) { file.save }
 
         @metadata_error = nil
+        @download_body = "replacement"
         file.reload
         file.save
       end
     end
 
     assert_equal(1, saved.size)
-    assert_equal({ color: "blue" }, saved.first[:metadata])
-    assert_equal("private, max-age=60", saved.first[:cache_control])
+    assert_equal("replacement", saved.first[0])
+    assert_equal({ color: "blue" }, saved.first[1][:metadata])
+    assert_equal("private, max-age=60", saved.first[1][:cache_control])
   end
 
   def test_inspect_does_not_load_the_resource
@@ -367,7 +375,9 @@ class UnitTestStorageJSONGetObject < Minitest::Test
     get_object = lambda do |bucket, name, download_dest: nil, generation: nil, projection: nil, **_options|
       if download_dest
         @requests << :download
-        download_dest.write(BODY)
+        raise @download_error if @download_error
+
+        download_dest.write(@download_body)
         [download_dest, @response]
       else
         @requests << :metadata

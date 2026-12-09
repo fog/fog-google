@@ -76,6 +76,31 @@ class UnitTestStorageJSONGetObjectHTTP < Minitest::Test
     assert_requested(resource, times: 1)
   end
 
+  def test_reload_then_save_writes_the_replacement
+    replacement = "replacement bytes"
+    replaced = (GENERATION + 1).to_s
+    downloads = stub_request(:get, OBJECT_URL).with(query: hash_including("alt" => "media"))
+    downloads.to_return(body: BODY, headers: { "X-Goog-Generation" => GENERATION.to_s })
+    downloads.to_return(body: replacement, headers: { "X-Goog-Generation" => replaced })
+    stub_request(:get, OBJECT_URL).with(query: hash_including("generation" => GENERATION.to_s)).to_return(status: 404)
+    stub_request(:get, OBJECT_URL).with(query: hash_including("generation" => replaced)).to_return(
+      headers: { "Content-Type" => "application/json" },
+      body: { name: "object", generation: replaced, metadata: { color: "red" } }.to_json
+    )
+
+    file = files.get("object")
+
+    assert_raises(Fog::Errors::NotFound) { file.save }
+    assert_same(file, file.reload)
+    assert_equal(replaced.to_i, file.generation)
+
+    uploaded = []
+    put_object = ->(_bucket, _key, body, **options) { uploaded << [body, options[:metadata]] }
+    @client.stub(:put_object, put_object) { file.save }
+
+    assert_equal([[replacement, { color: "red" }]], uploaded)
+  end
+
   private
 
   def files
