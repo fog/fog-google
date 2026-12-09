@@ -194,6 +194,27 @@ class TestStorageRequests < StorageShared
     assert_equal(content.body, temp_file_content)
   end
 
+  def test_files_copy_to_another_bucket_with_options
+    source_name = new_object_name
+    target_bucket = new_bucket_name
+    @client.put_bucket(target_bucket)
+    directory = @client.directories.get(some_bucket_name)
+    directory.files.create(:key => source_name, :body => temp_file_content,
+                           :cache_control => "private, max-age=60",
+                           :metadata => { "color" => "blue" })
+
+    copy = directory.files.get(source_name).copy(target_bucket, new_object_name, :content_type => "text/plain")
+    stored = @client.get_object_metadata(target_bucket, copy.key).to_h
+
+    assert_equal(target_bucket, copy.directory.key)
+    assert_equal("text/plain", copy.content_type)
+    %i(content_type cache_control metadata generation metageneration etag crc32c md5_hash size).each do |name|
+      assert_equal(stored[name], copy.attributes[Fog::Google::StorageJSON::File.aliases[name] || name],
+                   "#{name} should match the stored copy")
+    end
+    assert_equal(temp_file_content, copy.body)
+  end
+
   def test_files_public_url
     url = @client.directories.get(some_bucket_name).files.get(some_object_name).public_url
     assert_match(/storage.googleapis.com/, url)
