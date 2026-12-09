@@ -325,6 +325,22 @@ class UnitTestStorageJSONGetObject < Minitest::Test
     assert_equal(%i(metadata download), @requests)
   end
 
+  def test_reload_after_save_reads_the_latest_generation
+    stub_storage do
+      @client.stub(:put_object, ->(*_args, **_options) {}) do
+        file = files.get("object", generation: 1_520_271_655_416_517, projection: "full")
+        file.body = "new body"
+        file.save
+        file.reload
+      end
+    end
+
+    first, again = @download_options
+    assert_equal(1_520_271_655_416_517, first[:generation])
+    assert_nil(again[:generation], "the saved object has a new generation")
+    assert_equal("full", again[:projection])
+  end
+
   def test_reload_of_a_missing_object_returns_nil
     stub_storage do
       file = files.get("object")
