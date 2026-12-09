@@ -143,11 +143,13 @@ module Fog
 
         attr_reader :directory
 
+        # Returns the copy, built from the object resource that the copy
+        # request returns. Its body is downloaded when first read.
         def copy(target_directory_key, target_file_key, options = {})
           requires :directory, :key
-          service.copy_object(directory.key, key, target_directory_key, target_file_key, options)
+          object = service.copy_object(directory.key, key, target_directory_key, target_file_key, options)
           target_directory = service.directories.new(:key => target_directory_key)
-          target_directory.files.get(target_file_key)
+          target_directory.files.new(object.to_h)
         end
 
         def destroy

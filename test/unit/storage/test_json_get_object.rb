@@ -341,6 +341,36 @@ class UnitTestStorageJSONGetObject < Minitest::Test
     assert_equal("full", again[:projection])
   end
 
+  def test_copy_is_built_from_the_copy_response
+    copied = ::Google::Apis::StorageV1::Object.new(
+      name: "copy", bucket: "target", size: BODY.bytesize, content_type: "text/csv",
+      generation: 1_520_271_655_416_518, metageneration: 1,
+      cache_control: "private, max-age=60", metadata: { "color" => "blue" }
+    )
+    copies = []
+    copy_object = lambda do |*args|
+      copies << args
+      copied
+    end
+
+    copy = nil
+    stub_storage do
+      @client.stub(:copy_object, copy_object) do
+        copy = files.new(key: "object").copy("target", "copy", content_type: "text/csv")
+      end
+    end
+
+    assert_empty(@requests, "the copy response has the attributes, so nothing is read")
+    assert_equal([["bucket", "object", "target", "copy", { content_type: "text/csv" }]], copies)
+    assert_equal("target", copy.directory.key)
+    assert_equal("copy", copy.key)
+    assert_equal(1_520_271_655_416_518, copy.generation)
+    assert_equal({ color: "blue" }, copy.metadata)
+    assert_equal("private, max-age=60", copy.cache_control)
+    assert_equal(BODY, stub_storage { copy.body })
+    assert_equal(%i(download), @requests)
+  end
+
   def test_reload_of_a_missing_object_returns_nil
     stub_storage do
       file = files.get("object")
