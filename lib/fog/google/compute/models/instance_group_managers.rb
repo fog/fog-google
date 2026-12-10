@@ -38,7 +38,7 @@ module Fog
             instance_group_manager = service.get_instance_group_manager(identity, zone).to_h
             return new(instance_group_manager)
           elsif identity
-            response = all(:filter => "name eq .*#{identity}",
+            response = all(:filter => "name eq #{identity}",
                            :max_results => 1)
             instance_group_manager = response.first unless response.empty?
             return instance_group_manager

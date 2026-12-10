@@ -38,7 +38,7 @@ module Fog
             disk_type = service.get_disk_type(identity, zone).to_h
             return new(disk_type)
           else
-            response = all(:filter => "name eq .*#{identity}")
+            response = all(:filter => "name eq #{identity}")
             disk_type = response.first unless response.empty?
             return disk_type
           end
