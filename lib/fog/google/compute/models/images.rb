@@ -58,7 +58,6 @@ module Fog
           if project
             begin
               image = service.get_image(identity, project).to_h
-              # TODO: Remove response modification - see #405
               image[:project] = project
               return new(image)
             rescue ::Google::Apis::ClientError => e
@@ -70,7 +69,6 @@ module Fog
             projects.each do |proj|
               begin
                 response = service.get_image(identity, proj).to_h
-                # TODO: Remove response modification - see #405
                 response[:project] = proj
                 image = response
                 return new(image)
