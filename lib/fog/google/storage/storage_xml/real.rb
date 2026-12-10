@@ -6,6 +6,8 @@ module Fog
       class Real
         include Utils
 
+        attr_reader :scheme
+
         # Initialize connection to Google Storage
         #
         # ==== Notes

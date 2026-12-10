@@ -34,6 +34,16 @@ class UnitTestStorageXMLFiles < Minitest::Test
     assert_match(%r{\Ahttps://}, file.url(Time.now + 60))
   end
 
+  def test_url_uses_http_when_scheme_is_http
+    client = Fog::Storage.new(provider: "google",
+                              google_storage_access_key_id: "key",
+                              google_storage_secret_access_key: "secret",
+                              scheme: "http")
+    file = client.directories.new(key: "bucket").files.get("a/1")
+
+    assert_match(%r{\Ahttp://}, file.url(Time.now + 60))
+  end
+
   private
 
   def files

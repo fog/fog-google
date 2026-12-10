@@ -84,6 +84,7 @@ module Fog
         def initialize(options = {})
           @google_storage_access_key_id = options[:google_storage_access_key_id]
           @host = storage_host_for_universe(options[:universe_domain])
+          @scheme = options[:scheme] || "https"
         end
 
         def data
@@ -98,7 +99,7 @@ module Fog
           "foo"
         end
 
-        attr_reader :host
+        attr_reader :host, :scheme
       end
     end
   end
