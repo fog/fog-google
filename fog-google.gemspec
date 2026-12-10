@@ -16,8 +16,8 @@ Gem::Specification.new do |spec|
   spec.executables   = spec.files.grep(%r{^bin/}) { |f| File.basename(f) }
   spec.require_paths = ["lib"]
 
-  # As of 0.1.1
-  spec.required_ruby_version = ">= 2.3"
+  # Matches the oldest Ruby tested in CI
+  spec.required_ruby_version = ">= 3.1"
 
   spec.add_dependency "fog-core", "~> 2.5"
   spec.add_dependency "fog-json", "~> 1.2"
