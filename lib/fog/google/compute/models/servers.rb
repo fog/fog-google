@@ -4,6 +4,10 @@ module Fog
       class Servers < Fog::Collection
         model Fog::Google::Compute::Server
 
+        # Image family for the boot disk that #bootstrap creates. Google
+        # retires families when a Debian release reaches end of life.
+        BOOTSTRAP_IMAGE_FAMILY = "debian-13".freeze
+
         def all(zone: nil, filter: nil, max_results: nil,
                 order_by: nil, page_token: nil)
           opts = {
@@ -64,7 +68,12 @@ module Fog
 
           if disks.nil? || disks.empty?
             # create the persistent boot disk
-            source_img = service.images.get_from_family("debian-11")
+            source_img = service.images.get_from_family(BOOTSTRAP_IMAGE_FAMILY)
+            if source_img.nil?
+              raise Fog::Errors::NotFound,
+                    "Image family #{BOOTSTRAP_IMAGE_FAMILY} not found. Pass :disks to bootstrap with your own boot disk."
+            end
+
             disk_defaults = {
               :name => name,
               :size_gb => 10,
