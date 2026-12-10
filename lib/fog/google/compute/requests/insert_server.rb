@@ -52,7 +52,7 @@ module Fog
         #       :disks => [
         #         {
         #           :initialize_params => {
-        #             :source_image => "projects/debian-cloud/global/images/family/debian-11"
+        #             :source_image => "projects/debian-cloud/global/images/family/debian-13"
         #           }
         #         }
         #       ]
