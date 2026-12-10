@@ -137,14 +137,20 @@ module Fog
         def reload
           requires :identity, :zone
 
-          return unless data = begin
+          data = begin
             collection.get(identity, zone_name)
-          rescue Google::Apis::TransmissionError
-            nil
+          rescue ::Google::Apis::TransmissionError
+            return
           end
 
-          new_attributes = data.attributes
-          merge_attributes(new_attributes)
+          # The disk is gone. Clear the status and return self so that
+          # wait_for { status.nil? } can tell when a deletion finishes.
+          if data.nil?
+            self.status = nil
+            return self
+          end
+
+          merge_attributes(data.attributes)
           self
         end
 

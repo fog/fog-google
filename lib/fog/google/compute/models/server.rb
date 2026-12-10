@@ -196,7 +196,7 @@ module Fog
             match = source.match(%r{/zones/(.*)/disks/(.*)$})
             boot_disk = service.disks.get(match[2], match[1])
           end
-          boot_disk.source_image.nil? ? nil : boot_disk.source_image
+          boot_disk&.source_image
         end
 
         # Destroy a server.
