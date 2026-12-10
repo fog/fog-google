@@ -48,7 +48,7 @@ module Fog
         end
 
         def get_by_ip_address(ip_address)
-          addresses = service.list_aggregated_addresses(filter: "address eq .*#{ip_address}").items
+          addresses = service.list_aggregated_addresses(filter: "address eq #{ip_address}").items
           address = addresses.each_value.select(&:addresses)
 
           return nil if address.empty?
@@ -56,7 +56,7 @@ module Fog
         end
 
         def get_by_name(ip_name)
-          names = service.list_aggregated_addresses(filter: "name eq .*#{ip_name}").items
+          names = service.list_aggregated_addresses(filter: "name eq #{ip_name}").items
           name = names.each_value.select(&:addresses)
 
           return nil if name.empty?

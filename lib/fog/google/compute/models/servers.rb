@@ -46,7 +46,7 @@ module Fog
             server = service.get_server(identity, zone).to_h
             return new(server)
           elsif identity
-            response = all(:filter => "name eq .*#{identity}",
+            response = all(:filter => "name eq #{identity}",
                            :max_results => 1)
             server = response.first unless response.empty?
             return server
