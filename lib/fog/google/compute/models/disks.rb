@@ -49,8 +49,7 @@ module Fog
           end
         rescue ::Google::Apis::ClientError => e
           raise e unless e.status_code == 404
-          # Return an empty object so that wait_for processes the block
-          return new({:status => nil})
+          nil
         end
 
         # Returns an attached disk configuration hash.
