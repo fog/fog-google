@@ -24,7 +24,7 @@ def test
     :name => name,
     :size_gb => 10,
     :zone_name => "us-central1-a",
-    :source_image => "debian-11-bullseye-v20220920"
+    :source_image => "debian-13-trixie-v20261208"
   )
 
   disk.wait_for { disk.ready? }
