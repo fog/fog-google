@@ -43,6 +43,13 @@ module Fog
 
         READY_STATE = "READY".freeze
 
+        # Returns the project that owns the image. Falls back to the project
+        # in self_link when the attribute was not set, for example on an
+        # image built from a raw API response.
+        def project
+          attributes[:project] || project_from_self_link
+        end
+
         def ready?
           status == READY_STATE
         end
@@ -74,6 +81,15 @@ module Fog
 
         def resource_url
           "#{project}/global/images/#{name}"
+        end
+
+        private
+
+        def project_from_self_link
+          return if self_link.nil?
+
+          match = self_link.match(%r{/projects/([^/]+)/global/images/})
+          match && match[1]
         end
       end
     end
