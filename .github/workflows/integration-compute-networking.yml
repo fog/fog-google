@@ -13,7 +13,8 @@ on:
     # Only run integration tests if relevant code or deps have changed
     paths:
       # Module-specific paths
-      - 'lib/fog/compute/**'
+      - 'lib/fog/google/compute.rb'
+      - 'lib/fog/google/compute/**'
       - 'test/integration/compute/core_networking/**'
       # Common deps & shared paths
       - 'fog-google.gemspec'
