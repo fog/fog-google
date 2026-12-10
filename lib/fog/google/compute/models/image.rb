@@ -76,6 +76,16 @@ module Fog
           operation = Fog::Google::Compute::Operations.new(:service => service)
                                                       .get(data.name)
           operation.wait_for { ready? }
+
+          if operation.error?
+            msg = "Error creating image #{name}."
+
+            err = operation.primary_error
+            msg = "#{msg} #{err.message_pretty}" unless err.nil?
+
+            raise Fog::Errors::Error.new(msg)
+          end
+
           reload
         end
 
