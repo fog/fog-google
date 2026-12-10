@@ -28,6 +28,12 @@ class UnitTestStorageXMLFiles < Minitest::Test
                  "every page should be listed with the prefix")
   end
 
+  def test_url_uses_https
+    file = files.get("a/1")
+
+    assert_match(%r{\Ahttps://}, file.url(Time.now + 60))
+  end
+
   private
 
   def files
